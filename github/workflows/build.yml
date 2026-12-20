@@ -1,1 +1,62 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          ZIP=$(ls *.zip | head -1)
+          echo "Using $ZIP"
+          mkdir -p work
+          unzip -q "$ZIP" -d work
+          PKG=$(find work -name package.json -not -path '*/node_modules/*' | head -1)
+          echo "PROJECT=$(dirname "$PKG")" >> $GITHUB_ENV
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: cd "$PROJECT" && npm install
+
+      - name: Add Android platform
+        run: cd "$PROJECT" && npx cap add android
+
+      - name: Generate app icons
+        run: cd "$PROJECT" && npx capacitor-assets generate --android
+
+      - name: Portrait only and no internet permission
+        run: |
+          cd "$PROJECT"
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i '0,/<activity/s//<activity android:screenOrientation="portrait"/' $M
+          sed -i '/android.permission.INTERNET/d' $M
+
+      - name: Sync web assets
+        run: cd "$PROJECT" && npx cap sync android
+
+      - name: Build debug APK
+        run: |
+          cd "$PROJECT/android"
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: KidsWorld-debug-apk
+          path: ${{ env.PROJECT }}/android/app/build/outputs/apk/debug/app-debug.apk
 
