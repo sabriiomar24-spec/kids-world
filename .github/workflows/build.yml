@@ -44,6 +44,7 @@ jobs:
           M=android/app/src/main/AndroidManifest.xml
           sed -i '0,/<activity/s//<activity android:screenOrientation="portrait"/' $M
           sed -i '/android.permission.INTERNET/d' $M
+          sed -i 's#</manifest>#<queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries></manifest>#' $M
 
       - name: Sync web assets
         run: cd "$PROJECT" && npx cap sync android
