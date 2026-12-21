@@ -1,8 +1,8 @@
-name: Build Android APK
+name: Build ToonMate APK from ZIP
 
 on:
   push:
-    branches: [main, master]
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
@@ -13,50 +13,31 @@ jobs:
 
       - name: Unzip project
         run: |
-          ZIP=$(ls *.zip | head -1)
+          ZIP=$(ls *.zip | head -n 1)
           echo "Using $ZIP"
-          mkdir -p work
-          unzip -q "$ZIP" -d work
-          PKG=$(find work -name package.json -not -path '*/node_modules/*' | head -1)
-          echo "PROJECT=$(dirname "$PKG")" >> $GITHUB_ENV
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
+          mkdir -p project
+          unzip -q "$ZIP" -d project
+          DIR=$(dirname "$(find project -name settings.gradle.kts | head -n 1)")
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+          echo "Project dir: $DIR"
 
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      - name: Install dependencies
-        run: cd "$PROJECT" && npm install
+      - uses: android-actions/setup-android@v3
 
-      - name: Add Android platform
-        run: cd "$PROJECT" && npx cap add android
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
 
-      - name: Generate app icons
-        run: cd "$PROJECT" && npx capacitor-assets generate --android
+      - name: Build APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug assembleRelease --no-daemon --stacktrace
 
-      - name: Portrait only and no internet permission
-        run: |
-          cd "$PROJECT"
-          M=android/app/src/main/AndroidManifest.xml
-          sed -i '0,/<activity/s//<activity android:screenOrientation="portrait"/' $M
-          sed -i '/android.permission.INTERNET/d' $M
-          sed -i 's#</manifest>#<queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries></manifest>#' $M
-
-      - name: Sync web assets
-        run: cd "$PROJECT" && npx cap sync android
-
-      - name: Build debug APK
-        run: |
-          cd "$PROJECT/android"
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-
-      - name: Upload APK
+      - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
-          name: KidsWorld-debug-apk
-          path: ${{ env.PROJECT }}/android/app/build/outputs/apk/debug/app-debug.apk
+          name: ToonMate-APK
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/**/*.apk
