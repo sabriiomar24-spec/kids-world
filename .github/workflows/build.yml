@@ -35,7 +35,16 @@ jobs:
 
       - name: Build APK
         working-directory: ${{ env.PROJECT_DIR }}
-        run: gradle assembleDebug assembleRelease --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle assembleDebug assembleRelease --no-daemon --console=plain 2>&1 | tee build.log
+
+      - name: Show errors (only on failure)
+        if: failure()
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          echo "=== KOTLIN / RESOURCE ERRORS ==="
+          grep -nE "^e: |error:|AAPT|Unresolved|What went wrong" -A4 build.log | head -n 80
 
       - name: Upload APKs
         uses: actions/upload-artifact@v4
